@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "build:preview": "vite build --base=/",
+    "preview": "vite preview",
+    "preview:root": "vite preview --base=/",
+    "deploy": "npm run build && gh-pages -d dist -m \"Deploy GitHub Pages\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>\""
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^1.0.0-next.30",

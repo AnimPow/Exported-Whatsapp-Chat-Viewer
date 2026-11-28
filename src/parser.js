@@ -1,9 +1,8 @@
 export const parser = (text) => {
-
     let data = [];
     const lines = text.split(/\r\n|\n/);
     const timePattern =
-        /\[(\d{1,2}\/\d{1,2}\/\d{4}.*?)\]|(\d{2}\/\d{2}\/\d{4}.*?)\s\-/;
+        /\[(\d{1,2}[/.]\d{1,2}[/.]\d{4}.*?)\]|(\d{1,2}[/.]\d{1,2}[/.]\d{4}.*?)\s-/;
 
     const senderPattern = /-\s(.*?):|]\s(.*?):/;
 
@@ -32,8 +31,10 @@ export const parser = (text) => {
             });
             return;
         }
-        data[data.length - 1].message += "\n" + line;
+        if (data.length > 0) {
+            data[data.length - 1].message += "\n" + line;
+        }
     });
 
     return data;
-}
+};

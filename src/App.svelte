@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from "svelte";
   import "flowbite/dist/flowbite.css";
   import { parser } from "./parser";
   let files;
@@ -6,23 +7,101 @@
   let selected;
   let loading = false;
   let senders = [];
+  let errorMessage = "";
+  let selectedFolder = "";
+  let objectUrls = [];
 
   $: if (files?.[0]) {
-    handleFile();
+    handleFolder();
   }
 
-  const handleFile = async () => {
-    data = [];
-    loading = true;
-    const file = files[0];
-    const text = await file.text();
-    data = parser(text);
-    senders = [...new Set(data.map((obj) => obj.sender))].filter(
-      (sender) => sender
-    );
-    selected = senders[0];
-    loading = false;
+  const releaseObjectUrls = () => {
+    objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    objectUrls = [];
   };
+
+  const normalizeFilename = (name) =>
+    name.replace(/[\u200e\u200f]/g, "").toLowerCase();
+
+  const handleFolder = async () => {
+    data = [];
+    senders = [];
+    selected = undefined;
+    loading = true;
+    errorMessage = "";
+    releaseObjectUrls();
+
+    try {
+      const selectedFiles = Array.from(files);
+      const textFiles = selectedFiles.filter((file) =>
+        file.name.toLowerCase().endsWith(".txt")
+      );
+      const rootTextFiles = textFiles.filter(
+        (file) => file.webkitRelativePath.split("/").length === 2
+      );
+      const chatFiles =
+        rootTextFiles.length > 0 ? rootTextFiles : textFiles;
+
+      if (chatFiles.length !== 1) {
+        throw new Error(
+          chatFiles.length === 0
+            ? "No .txt chat export was found in the selected folder."
+            : "More than one .txt file was found. Select a folder containing a single chat export."
+        );
+      }
+
+      selectedFolder =
+        chatFiles[0].webkitRelativePath.split("/")[0] || chatFiles[0].name;
+      const text = await chatFiles[0].text();
+      const parsedMessages = parser(text);
+      const filesByName = new Map(
+        selectedFiles.map((file) => [normalizeFilename(file.name), file])
+      );
+
+      data = parsedMessages.map((item) => {
+        const attachmentMatch = item.message
+          .replace(/[\u200e\u200f]/g, "")
+          .match(
+            /([^\s]+\.(?:jpe?g|png|gif|webp|mp4|mov|m4v|3gp|opus|mp3|m4a|aac|ogg|pdf|docx?|xlsx?|zip))\s*(?:\((?:file attached|dosya ekli)\))?/i
+          );
+        const file = attachmentMatch
+          ? filesByName.get(normalizeFilename(attachmentMatch[1]))
+          : undefined;
+
+        if (!file) return item;
+
+        const url = URL.createObjectURL(file);
+        objectUrls.push(url);
+        const extension = file.name.split(".").pop().toLowerCase();
+        const type =
+          file.type ||
+          (["jpg", "jpeg", "png", "gif", "webp"].includes(extension)
+            ? "image/"
+            : ["mp4", "mov", "m4v", "3gp"].includes(extension)
+              ? "video/"
+              : ["opus", "mp3", "m4a", "aac", "ogg"].includes(extension)
+                ? "audio/"
+                : "");
+        return {
+          ...item,
+          message: item.message.replace(attachmentMatch[0], "").trim(),
+          attachment: { file, url, type },
+        };
+      });
+
+      senders = [...new Set(data.map((obj) => obj.sender))].filter(
+        (sender) => sender
+      );
+      selected = senders[0];
+    } catch (error) {
+      errorMessage = error.message;
+      selectedFolder = "";
+    } finally {
+      loading = false;
+    }
+  };
+
+  onDestroy(releaseObjectUrls);
 </script>
 
 <main
@@ -48,16 +127,22 @@
       </a>
 
       <div class="flex-1">
-        <label class="block mb-2 text-sm font-medium " for="file_input"
-          >Upload Exported Text File</label
+        <label class="block mb-2 text-sm font-medium " for="folder_input"
+          >Select WhatsApp Export Folder</label
         >
         <input
-          class=" w-full text-sm bg-gray-600 rounded-md cursor-pointer  "
+          id="folder_input"
+          class="w-full text-sm bg-gray-600 rounded-md cursor-pointer"
           type="file"
-          name="file"
-          accept="text/plain"
+          name="folder"
+          webkitdirectory
+          directory
+          multiple
           bind:files
         />
+        {#if selectedFolder}
+          <p class="mt-1 text-xs text-gray-300">{selectedFolder}</p>
+        {/if}
       </div>
       {#if !loading && senders.length > 0}
         <div>
@@ -98,6 +183,12 @@
       </svg>
     {/if}
 
+    {#if errorMessage}
+      <p class="mb-4 rounded-md bg-red-900 px-4 py-2 text-sm text-red-100">
+        {errorMessage}
+      </p>
+    {/if}
+
     <div class="flex flex-col gap-4">
       {#each data as item}
         {@const isSender = item.sender === selected}
@@ -114,9 +205,36 @@
               {item.sender}
             </p>
           {/if}
-          <p>
-            {item.message}
-          </p>
+          {#if item.message}
+            <p>{item.message}</p>
+          {/if}
+          {#if item.attachment}
+            {@const attachment = item.attachment}
+            {#if attachment.type.startsWith("image/")}
+              <img
+                class="max-h-96 max-w-full rounded-md object-contain"
+                src={attachment.url}
+                alt={attachment.file.name}
+              />
+            {:else if attachment.type.startsWith("video/")}
+              <!-- svelte-ignore a11y-media-has-caption -->
+              <video
+                class="max-h-96 max-w-full rounded-md"
+                src={attachment.url}
+                controls
+              />
+            {:else if attachment.type.startsWith("audio/")}
+              <audio src={attachment.url} controls />
+            {:else}
+              <a
+                class="text-teal-200 underline"
+                href={attachment.url}
+                download={attachment.file.name}
+              >
+                {attachment.file.name}
+              </a>
+            {/if}
+          {/if}
           {#if item.time}
             <p class="text-xs self-end opacity-70">{item.time}</p>
           {/if}
