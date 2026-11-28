@@ -4,7 +4,7 @@
 
 View Exported Whatsapp Chat On Web.
 
-This Project Is Hosted On https://ajjj001.github.io/Exported-Whatsapp-Chat-Viewer/
+This Project Is Hosted On https://animpow.github.io/Exported-Whatsapp-Chat-Viewer/
 
 ## Publishing
 
@@ -13,7 +13,7 @@ Run `npm run deploy` to build the app and publish it to the GitHub Pages
 
 ## Usage
 
-Visit https://ajjj001.github.io/Exported-Whatsapp-Chat-Viewer/
+Visit https://animpow.github.io/Exported-Whatsapp-Chat-Viewer/
 
 Export Chat From Whatsapp
 
